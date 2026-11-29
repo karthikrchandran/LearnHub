@@ -1,0 +1,26 @@
+name: Deploy Prisma migrations
+
+on:
+  workflow_dispatch:
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Apply migrations
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DIRECT_DATABASE_URL }}
+        run: |
+          test -n "$DATABASE_URL"
+          npx prisma migrate status
+          npx prisma migrate deploy
+          npx prisma migrate status

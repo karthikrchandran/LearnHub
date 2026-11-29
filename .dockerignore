@@ -1,0 +1,9 @@
+.git
+.github
+.worktrees
+.learnhub
+.env*
+.next
+node_modules
+test-results
+coverage

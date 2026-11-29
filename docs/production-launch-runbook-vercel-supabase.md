@@ -8,6 +8,23 @@
 4. Run `npx --no-install tsx scripts/module-render-worker.ts` under a process supervisor. The worker encodes one draft at a time; it does not run inside Vercel. The default narration voice is US English.
 5. In staging, with Mux unset, create a draft with two slides, render it, preview its captions and MP3, then publish it. Open the assigned course as a learner and check video, audio, recap, and saved progress. Protect that published version by testing a failed revision and retry before production use.
 
+### Container deployment
+
+The repository includes [Dockerfile.worker](../Dockerfile.worker). Build and run it on any Debian-compatible container host outside Vercel:
+
+```powershell
+docker build -f Dockerfile.worker -t learnhub-module-worker:latest .
+docker run --env-file C:\secure\learnhub-worker.env learnhub-module-worker:latest
+```
+
+Create `C:\secure\learnhub-worker.env` only outside the repository. It must contain `DATABASE_URL`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET_NAME`. For production, prefer the container host's managed secret-file or secret-manager integration rather than an environment file.
+
+Do not configure `MUX_*` credentials on the worker. It only needs LearnHub database and R2 access.
+
+### Migration workflow
+
+The repository includes a manually triggered GitHub Actions workflow at `.github/workflows/prisma-migrations.yml`. Add `SUPABASE_DIRECT_DATABASE_URL` as an Environment secret in the GitHub `production` environment, then trigger **Deploy Prisma migrations**. Review the migration status before the first deployment. The workflow never runs seeds or resets.
+
 Audience: LearnHub release operator and application owner.
 
 Goal: deploy the web service safely to Vercel with Supabase Postgres, then prepare the separate iOS and Android releases. Follow the gates in order. Do not put secrets in Git, tickets, or chat.
