@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { moduleMediaSchema } from "../video/module-media-storage";
 
 import type { CatalogTaxonomyRepository } from "./category-tag-service";
 import type { CourseCatalogRepository } from "./course-service";
@@ -93,6 +94,7 @@ export function createPrismaCatalogRepository(
           videoLessons: {
             select: {
               playbackUrl: true,
+              renderedMedia: true,
               providerPlaybackId: true,
               providerStatus: true,
               providerError: true,
@@ -117,7 +119,8 @@ export function createPrismaCatalogRepository(
 
       if (course.type === "NATIVE_VIDEO") {
         const readyLessonCount = course.videoLessons.filter((lesson) => {
-          const hasPlayableSource = Boolean(lesson.playbackUrl?.trim() || lesson.providerPlaybackId?.trim());
+          const hasPlayableSource = Boolean(lesson.playbackUrl?.trim() || lesson.providerPlaybackId?.trim()) ||
+            moduleMediaSchema.safeParse(lesson.renderedMedia).success;
 
           return hasPlayableSource && lesson.providerStatus === "READY" && !lesson.providerError;
         }).length;

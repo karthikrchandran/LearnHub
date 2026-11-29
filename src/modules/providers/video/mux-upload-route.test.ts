@@ -90,6 +90,7 @@ describe("Mux direct upload route", () => {
         id: true,
         courseId: true,
         title: true,
+        renderedMedia: true,
       },
     });
     expect(mocks.createMuxVideoProvider).toHaveBeenCalledWith({
@@ -129,5 +130,12 @@ describe("Mux direct upload route", () => {
     expect(response.status).toBe(404);
     expect(mocks.createUpload).not.toHaveBeenCalled();
     expect(mocks.videoLessonUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("does not replace Module Studio media with a Mux upload", async () => {
+    mocks.videoLessonFindFirst.mockResolvedValueOnce({ renderedMedia: { videoKey: "org/org_1/module.mp4" } });
+    const response = await POST(new Request("http://learnhub.test", { method: "POST" }), routeContext);
+    expect(response.status).toBe(409);
+    expect(mocks.createUpload).not.toHaveBeenCalled();
   });
 });

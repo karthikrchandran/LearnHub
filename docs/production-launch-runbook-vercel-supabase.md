@@ -1,5 +1,13 @@
 # Production Launch Runbook: Vercel + Supabase
 
+## Optional: Run the Mux-free Module Studio worker
+
+1. Deploy the web app and apply its Prisma migrations using the normal release process. The worker must run from the same revision and use the same database and private R2 bucket as the web app.
+2. On a separate Debian worker, install `ffmpeg`, `espeak-ng`, and `fonts-dejavu-core`. The FFmpeg build must include `drawtext`, `libx264`, and `libmp3lame`. Install the locked Node dependencies with `npm ci --include=dev`.
+3. Set the normal app environment on the worker, including `DATABASE_URL` and `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET_NAME`. Keep public access off. Give the worker credentials to write, read, and delete module objects. Configure bucket CORS to allow `GET` from your LearnHub web origin for signed video and caption requests.
+4. Run `npx --no-install tsx scripts/module-render-worker.ts` under a process supervisor. The worker encodes one draft at a time; it does not run inside Vercel. The default narration voice is US English.
+5. In staging, with Mux unset, create a draft with two slides, render it, preview its captions and MP3, then publish it. Open the assigned course as a learner and check video, audio, recap, and saved progress. Protect that published version by testing a failed revision and retry before production use.
+
 Audience: LearnHub release operator and application owner.
 
 Goal: deploy the web service safely to Vercel with Supabase Postgres, then prepare the separate iOS and Android releases. Follow the gates in order. Do not put secrets in Git, tickets, or chat.

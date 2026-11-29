@@ -350,6 +350,7 @@ model Course {
   tagLinks                        CourseTagLink[]
   assignments                     CourseAssignment[]
   modules                         CourseModule[]
+  moduleDrafts                    CourseModuleDraft[]
   videoLessons                    VideoLesson[]
   scormPackages                   ScormPackage[]
   knowledgeCheckQuestions         CourseKnowledgeCheckQuestion[]
@@ -410,6 +411,31 @@ model CourseAssignment {
   @@unique([organizationId, courseId, membershipId])
 }
 
+enum ModuleRenderStatus {
+  DRAFT
+  QUEUED
+  RENDERING
+  READY
+  FAILED
+}
+
+model CourseModuleDraft {
+  id             String   @id @default(cuid())
+  organizationId String
+  courseId       String
+  content        Json
+  renderStatus   ModuleRenderStatus @default(DRAFT)
+  renderToken    String?
+  publishedRenderToken String?
+  renderLeaseUntil DateTime?
+  renderedMedia  Json?
+  course         Course   @relation(fields: [organizationId, courseId], references: [organizationId, id], onDelete: Cascade)
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, courseId])
+  @@index([renderStatus, renderLeaseUntil])
+}
+
 model CourseModule {
   id             String        @id @default(cuid())
   organizationId String
@@ -446,6 +472,7 @@ model VideoLesson {
   providerError      String?
   muxPlaybackPolicy  String?
   playbackUrl        String?
+  renderedMedia      Json?
   authoringPrompt    String?
   narrationScript    String?
   videoGenerationPrompt String?

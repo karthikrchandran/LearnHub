@@ -60,6 +60,7 @@ describe("createPrismaVideoRepository", () => {
                 durationSeconds: true,
                 required: true,
                 playbackUrl: true,
+                renderedMedia: true,
                 providerAssetId: true,
                 providerUploadId: true,
                 providerPlaybackId: true,

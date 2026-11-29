@@ -1,5 +1,7 @@
 import { AdminAppShell } from "@/app/ui/learnhub-components";
 import { getEnv } from "@/lib/env";
+import { moduleDraftSchema } from "@/modules/video/module-draft";
+import { signModuleMedia } from "@/modules/video/module-media-storage";
 import {
   getMediaProviderReadiness,
   readinessText,
@@ -8,11 +10,16 @@ import {
 import { getAdminWorkspace } from "../../../admin-utils";
 import {
   createLessonFormAction,
+  publishModuleDraftAction,
+  queueModuleRenderAction,
   replaceChaptersFormAction,
   replaceTranscriptFormAction,
+  saveModuleDraftFormAction,
 } from "./actions";
 import { MuxVideoUploadForm } from "./mux-video-upload-form";
 import { LessonAuthoringWizard } from "./lesson-authoring-wizard";
+import { ModuleDraftForm } from "./module-draft-form";
+import { ModuleMediaButton } from "./module-media-controls";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +35,7 @@ export default async function CourseContentAdminPage({ params }: CourseContentAd
   const { organizationId, organizationName, prisma } = await getAdminWorkspace(slug);
   const env = getEnv();
   const readiness = getMediaProviderReadiness(env);
+  const aiDraftUrl = `/api/org/${encodeURIComponent(slug)}/courses/${encodeURIComponent(courseSlug)}/video/ai-draft`;
   const course = await prisma.course.findFirst({
     where: {
       organizationId,
@@ -37,6 +45,10 @@ export default async function CourseContentAdminPage({ params }: CourseContentAd
     select: {
       id: true,
       title: true,
+      moduleDrafts: {
+        orderBy: { updatedAt: "desc" },
+        select: { id: true, content: true, renderStatus: true, renderToken: true, renderedMedia: true, publishedRenderToken: true },
+      },
       modules: {
         orderBy: { sortOrder: "asc" },
         select: { id: true, title: true, slug: true, sortOrder: true },
@@ -51,6 +63,7 @@ export default async function CourseContentAdminPage({ params }: CourseContentAd
           durationSeconds: true,
           required: true,
           playbackUrl: true,
+          renderedMedia: true,
           providerAssetId: true,
           providerUploadId: true,
           providerPlaybackId: true,
@@ -125,6 +138,47 @@ export default async function CourseContentAdminPage({ params }: CourseContentAd
           </a>
         </header>
 
+      <section className="space-y-3 rounded-md border border-slate-200 p-4">
+        <h2 className="text-lg font-semibold text-slate-950">Module studio</h2>
+        <p className="text-sm text-slate-600">Turn a script into a storyboard and recap. Drafts are only visible to course administrators and do not require Mux.</p>
+        <ModuleDraftForm action={saveModuleDraftFormAction.bind(null, slug, courseSlug, null)}
+          aiDraftUrl={env.OPENAI_API_KEY?.trim() ? aiDraftUrl : undefined} />
+        {await Promise.all(course.moduleDrafts.map(async ({ id, content, renderStatus, renderToken, renderedMedia, publishedRenderToken }) => {
+          const draft = moduleDraftSchema.parse(content);
+          const preview = renderStatus === "READY" && readiness.r2.configured ? await signModuleMedia(renderedMedia) : null;
+          return (
+            <details key={id} className="space-y-3 rounded-md border border-slate-200 p-3">
+              <summary className="cursor-pointer font-medium">{draft.title}</summary>
+              <ModuleDraftForm draft={draft}
+                action={saveModuleDraftFormAction.bind(null, slug, courseSlug, id)} />
+              {publishedRenderToken && <p className="text-sm">A published version is available to learners.</p>}
+              {!readiness.r2.configured ? (
+                <p className="text-sm">Rendering requires private media storage. Ask your operator to configure it.</p>
+              ) : renderStatus === "QUEUED" || renderStatus === "RENDERING" ? (
+                <p className="text-sm">{renderStatus === "QUEUED" ? "Media generation queued." : "Media generation is running."} Refresh this page to check again.</p>
+              ) : preview && renderToken ? (
+                <div className="space-y-2">
+                  <video controls crossOrigin="anonymous" preload="none" src={preview.playbackUrl} className="w-full max-w-2xl">
+                    <track kind="captions" src={preview.captionsUrl} srcLang="en" label="English" />
+                  </video>
+                  <audio controls preload="none" src={preview.audioUrl} aria-label="Narration preview" />
+                  <a className="block text-sm underline" href={preview.audioUrl}>Open the MP3 track</a>
+                  {publishedRenderToken !== renderToken && (
+                    <ModuleMediaButton action={publishModuleDraftAction.bind(null, slug, courseSlug, id, renderToken)} label="Publish module" />
+                  )}
+                </div>
+              ) : (
+                <>
+                  {renderStatus === "FAILED" && <p role="alert" className="text-sm text-red-700">Media generation failed. Your saved draft is intact.</p>}
+                  <ModuleMediaButton action={queueModuleRenderAction.bind(null, slug, courseSlug, id)}
+                    label={renderStatus === "FAILED" ? "Retry media generation" : "Generate media from saved draft"} />
+                </>
+              )}
+            </details>
+          );
+        }))}
+      </section>
+
       <section className="rounded-md border border-slate-200 p-4">
         <h2 className="text-lg font-semibold text-slate-950">Mux upload readiness</h2>
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
@@ -144,7 +198,7 @@ export default async function CourseContentAdminPage({ params }: CourseContentAd
       <section className="grid gap-4">
         <LessonAuthoringWizard
           action={createLessonAction}
-          aiDraftUrl={`/api/org/${encodeURIComponent(slug)}/courses/${encodeURIComponent(courseSlug)}/video/ai-draft`}
+          aiDraftUrl={aiDraftUrl}
           aiConfigured={Boolean(env.OPENAI_API_KEY?.trim())}
           modules={course.modules}
           nextSortOrder={course.videoLessons.length}
@@ -244,11 +298,11 @@ export default async function CourseContentAdminPage({ params }: CourseContentAd
                       {lesson.narrationScript ? <pre className="mt-3 whitespace-pre-wrap font-sans text-slate-700">{lesson.narrationScript}</pre> : null}
                     </details>
                   ) : null}
-                  <MuxVideoUploadForm
+                  {lesson.renderedMedia ? <p className="text-sm text-slate-600">Managed by Module studio.</p> : <MuxVideoUploadForm
                     uploadAction={`/api/org/${encodeURIComponent(slug)}/courses/${encodeURIComponent(courseSlug)}/video/lessons/${encodeURIComponent(lesson.id)}/mux-upload`}
                     disabled={!readiness.mux.configured}
                     disabledMessage={readinessText(readiness.mux)}
-                  />
+                  />}
                 </div>
                 <dl className="grid grid-cols-2 gap-2 text-sm">
                   <div className="rounded-md bg-slate-50 p-3">

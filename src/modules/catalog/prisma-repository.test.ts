@@ -7,6 +7,7 @@ type ReadinessCourseRecord = {
   type: "NATIVE_VIDEO" | "SCORM_1_2";
   videoLessons: Array<{
     playbackUrl: string | null;
+    renderedMedia?: unknown;
     providerPlaybackId: string | null;
     providerStatus: "READY" | "PROCESSING" | "FAILED";
     providerError: string | null;
@@ -184,6 +185,26 @@ describe("createPrismaCatalogRepository", () => {
         },
       }),
     );
+  });
+
+  it("allows publishing a native video course with only Module Studio media", async () => {
+    const client = createCatalogClient();
+    client.course.findFirst.mockResolvedValueOnce({
+      type: "NATIVE_VIDEO",
+      videoLessons: [{
+        playbackUrl: null,
+        providerPlaybackId: null,
+        providerError: null,
+        providerStatus: "READY",
+        renderedMedia: { videoKey: "module.mp4", audioKey: "module.mp3", captionsKey: "captions.vtt", durationSeconds: 30 },
+      }],
+      scormPackages: [],
+    });
+    const repository = createPrismaCatalogRepository(
+      client as unknown as Parameters<typeof createPrismaCatalogRepository>[0],
+    );
+    expect(await repository.findCoursePublishReadiness({ organizationId: "org_1", courseId: "course_1" }))
+      .toMatchObject({ ready: true });
   });
 
   it("reports SCORM publish readiness only for extracted clean active packages", async () => {

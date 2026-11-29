@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type VideoRuntimeChapter = {
   id: string;
@@ -32,6 +32,10 @@ type VideoRuntimeLesson = {
   durationSeconds: number;
   required: boolean;
   playbackUrl: string | null;
+  audioUrl?: string;
+  captionsUrl?: string;
+  recap?: string[];
+  providerError?: string | null;
   providerAssetId: string | null;
   chapters: VideoRuntimeChapter[];
   transcriptCues: VideoRuntimeTranscriptCue[];
@@ -64,6 +68,10 @@ export function VideoPlayer({ launchPath, progressPath, initialProgressPercent, 
   const [watchedSecond, setWatchedSecond] = useState(0);
   const [progressPercent, setProgressPercent] = useState(initialProgressPercent);
   const [statusMessage, setStatusMessage] = useState("Loading player...");
+  const [audioOnly, setAudioOnly] = useState(false);
+  const [resumeFrom, setResumeFrom] = useState<{ lessonId: string; seconds: number } | null>(null);
+  const [reloadCount, setReloadCount] = useState(0);
+  const attemptedRefresh = useRef<{ key: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -116,9 +124,40 @@ export function VideoPlayer({ launchPath, progressPath, initialProgressPercent, 
   }, [runtime, selectedLessonId]);
 
   function selectLesson(lesson: VideoRuntimeLesson) {
+    attemptedRefresh.current = null;
+    setAudioOnly(false);
+    setResumeFrom(null);
     setSelectedLessonId(lesson.id);
     setPositionSecond(lesson.progress.lastPositionSecond);
     setWatchedSecond(lesson.progress.maxWatchedSecond);
+  }
+
+  async function refreshModulePlayback(lessonId: string, seconds: number) {
+    const key = `${lessonId}/${audioOnly}`;
+    if (attemptedRefresh.current?.key === key) {
+      setStatusMessage("Media could not be played. Reopen this lesson and try again.");
+      return;
+    }
+    const request = { key };
+    attemptedRefresh.current = request;
+    try {
+      const response = await fetch(launchPath, { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not renew media access.");
+      const refreshed: VideoRuntimeLaunch = await response.json();
+      const lesson = refreshed.lessons.find((item) => item.id === lessonId);
+      if (!lesson?.playbackUrl) throw new Error("The new media URL is unavailable.");
+      if (attemptedRefresh.current !== request) return;
+      setResumeFrom({ lessonId, seconds });
+      setRuntime((current) => current && {
+        ...current,
+        lessons: current.lessons.map((item) => item.id === lessonId
+          ? { ...item, playbackUrl: lesson.playbackUrl, audioUrl: lesson.audioUrl, captionsUrl: lesson.captionsUrl }
+          : item),
+      });
+      setReloadCount((count) => count + 1);
+    } catch {
+      if (attemptedRefresh.current === request) setStatusMessage("Media access could not be renewed. Reopen this lesson and try again.");
+    }
   }
 
   async function saveProgress() {
@@ -165,6 +204,9 @@ export function VideoPlayer({ launchPath, progressPath, initialProgressPercent, 
   }
 
   const playbackUrl = playablePlaybackUrl(currentLesson.playbackUrl);
+  const audioUrl = playablePlaybackUrl(currentLesson.audioUrl ?? null);
+  const captionsUrl = playablePlaybackUrl(currentLesson.captionsUrl ?? null);
+  const resumePosition = resumeFrom?.lessonId === currentLesson.id ? resumeFrom.seconds : currentLesson.progress.lastPositionSecond;
 
   return (
     <section className="lh-runtime-player">
@@ -177,19 +219,40 @@ export function VideoPlayer({ launchPath, progressPath, initialProgressPercent, 
           </p>
         </header>
 
-        {playbackUrl ? (
+        {audioUrl && (
+          <button type="button" className="self-start lh-runtime-action" onClick={() => {
+            attemptedRefresh.current = null;
+            setResumeFrom({ lessonId: currentLesson.id, seconds: positionSecond });
+            setAudioOnly(!audioOnly);
+          }}>
+            {audioOnly ? "Watch video" : "Listen to narration"}
+          </button>
+        )}
+        {audioOnly && audioUrl ? (
+          <audio key={`${currentLesson.id}/${reloadCount}`} controls aria-label="Lesson narration" src={audioUrl}
+            onError={() => void refreshModulePlayback(currentLesson.id, positionSecond)}
+            onTimeUpdate={(event) => updateVideoPosition(event.currentTarget.currentTime)}
+            onEnded={(event) => updateVideoPosition(event.currentTarget.currentTime)}
+            onLoadedMetadata={(event) => { event.currentTarget.currentTime = resumePosition; }} />
+        ) : playbackUrl ? (
           <video
+            key={`${currentLesson.id}/${reloadCount}`}
             controls
+            crossOrigin={captionsUrl ? "anonymous" : undefined}
             className="lh-runtime-video"
             src={playbackUrl}
+            onError={audioUrl ? () => void refreshModulePlayback(currentLesson.id, positionSecond) : undefined}
             onTimeUpdate={(event) => updateVideoPosition(event.currentTarget.currentTime)}
+            onEnded={audioUrl ? (event) => updateVideoPosition(event.currentTarget.currentTime) : undefined}
             onLoadedMetadata={(event) => {
-              event.currentTarget.currentTime = currentLesson.progress.lastPositionSecond;
+              event.currentTarget.currentTime = resumePosition;
             }}
-          />
+          >
+            {captionsUrl && <track kind="captions" src={captionsUrl} srcLang="en" label="English" />}
+          </video>
         ) : (
           <div className="lh-runtime-missing-media">
-            Media source is not available for this lesson.
+            {currentLesson.providerError ?? "Media source is not available for this lesson."}
           </div>
         )}
 
@@ -205,6 +268,19 @@ export function VideoPlayer({ launchPath, progressPath, initialProgressPercent, 
             {positionSecond}s position / {watchedSecond}s watched
           </span>
         </div>
+
+        {currentLesson.recap?.length ? (
+          <section className="lh-runtime-panel">
+            <h3 className="lh-runtime-subheading">Module recap</h3>
+            <ol className="mt-3 grid gap-2 sm:grid-cols-2">
+              {currentLesson.recap.map((card, index) => (
+                <li key={index} className="lh-runtime-list-button">
+                  <strong className="mr-2">{index + 1}.</strong>{card}
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : null}
 
         <section className="lh-runtime-panel">
           <h3 className="lh-runtime-subheading">Lessons</h3>

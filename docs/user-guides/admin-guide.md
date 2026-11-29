@@ -59,6 +59,15 @@ Manage employee access and team structures under **Admin > Users**.
 
 ## 📚 Course Authoring & AI Superpowers
 
+### Draft a module without Mux
+
+1. In a native video course, open **Course Content → Module studio**. Paste a narration script with a blank line between slides, or use **Draft from topic** if your operator has enabled AI drafting. Only the optional topic drafting step sends the topic to the configured AI provider. Use the script editor for material you do not want to send to that provider.
+2. Save the draft, then reopen it to edit the slide headings, narration, and visual recap cards. Use **Download recap infographic** to save the cards as an SVG. Drafts are private to course administrators.
+3. Select **Generate media from saved draft** and refresh the page to check progress. Preview the captioned video and separate MP3 before selecting **Publish module**.
+4. Learners with an assignment to the course can watch the module or switch to **Listen to narration** in the web player. If generating a revision fails, retry it; the last published version stays available until you publish its replacement.
+
+The worker and private storage must be set up before generating media. This path does not need a Mux account, a video generation service, or a manual upload.
+
 LearnHub provides powerful tools to create native video courses, import SCORM packages, or copy courses from the Global Library.
 
 ```html

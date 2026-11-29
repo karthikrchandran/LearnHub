@@ -45,6 +45,7 @@ export type VideoRuntimeLesson = {
   durationSeconds: number;
   required: boolean;
   playbackUrl: string | null;
+  renderedMedia?: unknown;
   providerAssetId: string | null;
   providerUploadId: string | null;
   providerPlaybackId: string | null;
@@ -282,7 +283,7 @@ function assertProviderAssetsReady(assignment: VideoRuntimeAssignment): void {
   const unavailableLesson = assignment.course.lessons.find(
     (lesson) =>
       lesson.providerStatus === "DRAFT" ||
-      !lesson.playbackUrl ||
+      (!lesson.playbackUrl && !lesson.renderedMedia) ||
       Boolean(lesson.providerAssetId && (lesson.providerStatus !== "READY" || lesson.muxPlaybackPolicy !== "signed")),
   );
 

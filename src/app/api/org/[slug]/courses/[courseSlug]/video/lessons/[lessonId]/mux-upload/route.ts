@@ -31,11 +31,15 @@ export async function POST(_request: Request, { params }: MuxUploadRouteContext)
         id: true,
         courseId: true,
         title: true,
+        renderedMedia: true,
       },
     });
 
     if (!lesson) {
       return Response.json({ error: "Video lesson not found" }, { status: 404 });
+    }
+    if (lesson.renderedMedia) {
+      return Response.json({ error: "This lesson's media is managed by Module studio." }, { status: 409 });
     }
 
     const env = getEnv();

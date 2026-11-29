@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const videoLessonDraftSchema = z.object({
+export const videoLessonDraftSchema = z.object({
   title: z.string().trim().min(1).max(160),
   durationMinutes: z.number().int().min(1).max(20),
   learningObjectives: z.array(z.string().trim().min(1).max(240)).min(1).max(6),
