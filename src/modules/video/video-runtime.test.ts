@@ -293,7 +293,7 @@ describe("launchVideoRuntime", () => {
     expect(runtime.currentLesson.knowledgeChecks[0].answers[0]).not.toHaveProperty("correct");
   });
 
-  it("blocks launch while a Mux asset is not ready", async () => {
+  it("rejects an explicitly requested Mux lesson while its asset is processing", async () => {
     const assignment = structuredClone(nativeAssignment);
     assignment.course.lessons[0] = {
       ...assignment.course.lessons[0],
@@ -310,10 +310,50 @@ describe("launchVideoRuntime", () => {
         {
           organizationId: "org_1",
           assignmentId: "assignment_1",
+          lessonId: "lesson_1",
         },
         createRepository(assignment),
       ),
     ).rejects.toThrow("Video asset is not ready");
+  });
+
+  it("launches a published Module Studio lesson when an earlier Mux lesson is still processing", async () => {
+    const assignment = structuredClone(nativeAssignment);
+    Object.assign(assignment.course.lessons[0], {
+      playbackUrl: null,
+      providerAssetId: "asset_1",
+      providerStatus: "PROCESSING",
+    });
+    Object.assign(assignment.course.lessons[1], {
+      playbackUrl: null,
+      renderedMedia: {
+        videoKey: "org/org_1/module-media/draft/render/module.mp4",
+        audioKey: "org/org_1/module-media/draft/render/narration.mp3",
+        captionsKey: "org/org_1/module-media/draft/render/captions.vtt",
+        durationSeconds: 120,
+      },
+    });
+
+    const runtime = await launchVideoRuntime(
+      { organizationId: "org_1", assignmentId: "assignment_1" },
+      createRepository(assignment),
+    );
+
+    expect(runtime.currentLesson.id).toBe("lesson_2");
+    expect(runtime.lessons.map((lesson) => lesson.id)).toEqual(["lesson_2"]);
+  });
+
+  it("still rejects default launch when none of the lessons are playable", async () => {
+    const assignment = structuredClone(nativeAssignment);
+    for (const lesson of assignment.course.lessons) {
+      lesson.playbackUrl = null;
+      lesson.providerStatus = "PROCESSING";
+    }
+
+    await expect(launchVideoRuntime(
+      { organizationId: "org_1", assignmentId: "assignment_1" },
+      createRepository(assignment),
+    )).rejects.toThrow("Video asset is not ready");
   });
 
   it("keeps draft lessons out of learner playback without blocking published lessons", async () => {

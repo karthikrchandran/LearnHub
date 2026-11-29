@@ -81,7 +81,14 @@ const courseOverviewSelect = {
   modules: modulesSelect,
   videoLessons: {
     orderBy: { sortOrder: "asc" },
-    select: lessonDetailSelect,
+    select: {
+      ...lessonDetailSelect,
+      providerStatus: true,
+      playbackUrl: true,
+      renderedMedia: true,
+      providerAssetId: true,
+      muxPlaybackPolicy: true,
+    },
   },
   knowledgeCheckQuestions: activeCourseChecksSelect,
 } satisfies Prisma.CourseSelect;

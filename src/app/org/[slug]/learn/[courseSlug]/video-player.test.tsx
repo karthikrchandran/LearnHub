@@ -202,6 +202,21 @@ describe("VideoPlayer", () => {
     });
   });
 
+  it("does not play a different lesson when the requested lesson is unavailable", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(launchPayload())));
+
+    const { container, root } = await render(
+      <VideoPlayer launchPath="/launch" progressPath="/progress" initialProgressPercent={0} initialLessonId="processing-lesson" />,
+    );
+
+    expect(container.textContent).toContain("This lesson is not ready to play.");
+    expect(container.querySelector("video")).toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
   it("shows the missing media fallback for seeded placeholder video URLs", async () => {
     const payload = launchPayload();
     payload.currentLesson.playbackUrl = "https://video.learnhub.local/demo/lesson.mp4";

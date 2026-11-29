@@ -90,10 +90,12 @@ export function VideoPlayer({ launchPath, progressPath, initialProgressPercent, 
           return;
         }
 
-        const initialLesson = initialLessonId
+        const nextLesson = initialLessonId
           ? nextRuntime.lessons.find((lesson) => lesson.id === initialLessonId)
-          : null;
-        const nextLesson = initialLesson ?? nextRuntime.currentLesson;
+          : nextRuntime.currentLesson;
+        if (!nextLesson) {
+          throw new Error("This lesson is not ready to play.");
+        }
 
         setRuntime(nextRuntime);
         setSelectedLessonId(nextLesson.id);
@@ -103,6 +105,7 @@ export function VideoPlayer({ launchPath, progressPath, initialProgressPercent, 
         setStatusMessage("Player ready");
       } catch (error) {
         if (active) {
+          setRuntime(null);
           setStatusMessage(error instanceof Error ? error.message : "Video launch failed");
         }
       }

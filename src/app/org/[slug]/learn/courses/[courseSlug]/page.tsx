@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Badge, CourseCover, EmptyActionState, LearnerAppShell, PrimaryButton, ProgressBar } from "@/app/ui/learnhub-components";
 import { requireOrganizationMemberBySlug } from "@/lib/auth/guards";
 import { createPrismaLearnerExperienceRepository } from "@/modules/learner-experience/prisma-repository";
+import { isVideoLessonPlayable } from "@/modules/video/video-runtime";
 
 import { selfEnrollFormAction } from "../../actions";
 
@@ -328,13 +329,16 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 }
 
 function findCurrentLesson(lessons: CourseLesson[], assignment: CourseAssignment): CourseLesson | null {
-  if (lessons.length === 0) {
+  const playableLessons = lessons.filter(isVideoLessonPlayable);
+  if (playableLessons.length === 0) {
     return null;
   }
 
   const progressByLesson = new Map(assignment.videoProgress.map((progress) => [progress.lessonId, progress.completed]));
 
-  return lessons.find((lesson) => lesson.required && !progressByLesson.get(lesson.id)) ?? lessons.find((lesson) => !progressByLesson.get(lesson.id)) ?? lessons[0];
+  return playableLessons.find((lesson) => lesson.required && !progressByLesson.get(lesson.id)) ??
+    playableLessons.find((lesson) => !progressByLesson.get(lesson.id)) ??
+    playableLessons[0];
 }
 
 function formatCourseType(type: string): string {

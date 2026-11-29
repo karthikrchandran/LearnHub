@@ -158,12 +158,19 @@ export type RecordVideoProgressResult = {
   completed: boolean;
 };
 
+export function isVideoLessonPlayable(lesson: Pick<VideoRuntimeLesson,
+  "providerStatus" | "playbackUrl" | "renderedMedia" | "providerAssetId" | "muxPlaybackPolicy"
+>): boolean {
+  return lesson.providerStatus !== "DRAFT" &&
+    Boolean(lesson.playbackUrl || lesson.renderedMedia) &&
+    (!lesson.providerAssetId || (lesson.providerStatus === "READY" && lesson.muxPlaybackPolicy === "signed"));
+}
+
 export async function launchVideoRuntime(
   input: LaunchVideoRuntimeInput,
   repository: VideoRuntimeRepository,
 ): Promise<VideoRuntimeLaunch> {
   const assignment = await loadNativeAssignment(input, repository);
-  assertProviderAssetsReady(assignment);
   const lessons = buildLessonViews(assignment);
   const currentLesson = selectCurrentLesson(lessons, input.lessonId);
 
@@ -172,7 +179,7 @@ export async function launchVideoRuntime(
     courseId: assignment.courseId,
     courseTitle: assignment.course.title,
     modules: sortModules(assignment.course.modules),
-    lessons,
+    lessons: lessons.filter(isVideoLessonPlayable),
     currentLesson,
     courseProgressPercent: calculateCourseProgressPercent(assignment, assignment.videoProgress),
   };
@@ -279,29 +286,19 @@ function buildLessonViews(assignment: VideoRuntimeAssignment): VideoRuntimeLesso
   }));
 }
 
-function assertProviderAssetsReady(assignment: VideoRuntimeAssignment): void {
-  const unavailableLesson = assignment.course.lessons.find(
-    (lesson) =>
-      lesson.providerStatus === "DRAFT" ||
-      (!lesson.playbackUrl && !lesson.renderedMedia) ||
-      Boolean(lesson.providerAssetId && (lesson.providerStatus !== "READY" || lesson.muxPlaybackPolicy !== "signed")),
-  );
-
-  if (unavailableLesson) {
-    throw new Error("Video asset is not ready");
-  }
-}
-
 function selectCurrentLesson(
   lessons: VideoRuntimeLessonView[],
   requestedLessonId: string | undefined,
 ): VideoRuntimeLessonView {
   const lesson = requestedLessonId
     ? lessons.find((candidate) => candidate.id === requestedLessonId)
-    : lessons[0];
+    : lessons.find(isVideoLessonPlayable);
 
-  if (!lesson) {
+  if (!lesson && (requestedLessonId || lessons.length === 0)) {
     throw new Error("Video lesson was not found");
+  }
+  if (!lesson || !isVideoLessonPlayable(lesson)) {
+    throw new Error("Video asset is not ready");
   }
 
   return lesson;

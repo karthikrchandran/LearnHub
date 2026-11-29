@@ -136,6 +136,10 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser to view LearnHub.
 
+### Module Studio browser regression
+
+Apply migrations to a fresh, disposable local PostgreSQL database and set `E2E_MODULE_STUDIO_DATABASE_URL` to that database. With Chromium installed for Playwright and `ffmpeg`, `ffprobe`, and `espeak-ng` on `PATH`, run `npm run test:e2e -- module-studio.spec.ts`. The test starts its own web server, renders real video and audio, and intercepts private media requests. It does not need Mux, R2, or AI credentials.
+
 ---
 
 ## 📄 License & Commercial Rights
